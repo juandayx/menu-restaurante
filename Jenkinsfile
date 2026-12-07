@@ -23,6 +23,10 @@ pipeline {
     stage('Checkout') {
       steps {
         checkout scm
+        script {
+          // Hash corto del commit, para etiquetar las imágenes
+          env.GIT_SHORT = sh(script: 'git rev-parse --short HEAD', returnStdout: true).trim()
+        }
         sh 'git log -1 --pretty="Commit: %h - %s (%an)"'
       }
     }
@@ -37,7 +41,16 @@ pipeline {
           '''
         }
         sh 'docker compose build'
-        sh 'docker image ls | grep menu-ci'
+
+        // Etiqueta cada imagen con el número de build y con el commit
+        sh '''
+          for svc in app db; do
+            docker tag menu-ci-$svc:latest menu-ci-$svc:build-${BUILD_NUMBER}
+            docker tag menu-ci-$svc:latest menu-ci-$svc:${GIT_SHORT}
+          done
+          echo "Imágenes etiquetadas con build-${BUILD_NUMBER} y ${GIT_SHORT}:"
+          docker image ls --format "table {{.Repository}}\\t{{.Tag}}\\t{{.ID}}\\t{{.CreatedSince}}" | grep -E "REPOSITORY|menu-ci"
+        '''
       }
     }
 
@@ -54,7 +67,7 @@ pipeline {
       sh 'rm -f .env'
     }
     success {
-      echo 'BUILD EXITOSO: imágenes construidas y contenedores comunicados por el nombre del servicio.'
+      echo "BUILD EXITOSO: imágenes menu-ci-app y menu-ci-db etiquetadas como build-${env.BUILD_NUMBER} y ${env.GIT_SHORT}; contenedores comunicados por el nombre del servicio."
     }
     failure {
       echo 'BUILD FALLIDO: revisa la salida de consola para ver qué etapa falló.'

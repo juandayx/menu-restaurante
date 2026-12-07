@@ -33,13 +33,17 @@ echo "OK"
 
 echo "==> Prueba 3: ida y vuelta (guardar y leer un plato)"
 NOMBRE="Plato Jenkins ${BUILD_NUMBER:-local}"
+echo "--> IDA (POST /api/platos): la app guarda el plato en PostgreSQL"
 docker compose exec -T app wget -qO- \
   --header='Content-Type: application/json' \
   --post-data="{\"nombre\":\"${NOMBRE}\",\"descripcion\":\"Creado por el pipeline\",\"precio\":1234}" \
   http://localhost:3000/api/platos
 echo
-docker compose exec -T app wget -qO- http://localhost:3000/api/platos | grep -q "${NOMBRE}"
+echo "--> VUELTA (GET /api/platos): la app lee los platos desde PostgreSQL"
+docker compose exec -T app wget -qO- http://localhost:3000/api/platos > platos.json
+cat platos.json; echo
+grep -q "${NOMBRE}" platos.json
 echo "OK: '${NOMBRE}' se guardó en PostgreSQL y se leyó de vuelta"
 
-rm -f health.json
+rm -f health.json platos.json
 echo "==> Todas las pruebas pasaron"
