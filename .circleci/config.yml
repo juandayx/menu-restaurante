@@ -1,0 +1,30 @@
+# Integración continua en CircleCI (alternativa a Travis CI)
+# Mismo flujo que Jenkins y GitHub Actions: Checkout -> Build -> Test -> limpieza.
+version: 2.1
+
+jobs:
+  build-y-prueba:
+    machine:
+      image: ubuntu-2204:current
+    environment:
+      COMPOSE_PROJECT_NAME: menu-ci
+    steps:
+      - checkout
+      - run:
+          name: Crear .env a partir del ejemplo
+          command: cp .env.example .env
+      - run:
+          name: Build (construir las imágenes de app y db)
+          command: docker compose build
+      - run:
+          name: Test (misma prueba de integración que Jenkins)
+          command: BUILD_NUMBER=circle-$CIRCLE_BUILD_NUM bash scripts/test-integracion.sh
+      - run:
+          name: Apagar y limpiar
+          command: docker compose down -v --remove-orphans
+          when: always
+
+workflows:
+  ci:
+    jobs:
+      - build-y-prueba
