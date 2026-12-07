@@ -1,44 +1,58 @@
-# Integración continua: construye las imágenes y prueba la comunicación
-# entre contenedores en cada push y en cada pull request.
+# Integración continua en GitHub Actions
+# Construye las imágenes, prueba la comunicación entre contenedores en cada
+# push y pull request y, si todo pasa en la rama main, publica las imágenes
+# en GitHub Container Registry (ghcr.io).
 name: CI - Docker
 
 on:
   push:
   pull_request:
 
+permissions:
+  contents: read
+  packages: write
+
+env:
+  COMPOSE_PROJECT_NAME: menu-ci
+
 jobs:
   build-y-prueba:
     runs-on: ubuntu-latest
     steps:
-      - name: Descargar el código
+      - name: Checkout
         uses: actions/checkout@v4
 
       - name: Crear .env a partir del ejemplo
         run: cp .env.example .env
 
-      - name: Construir las imágenes
+      - name: Build (construir las imágenes de app y db)
         run: docker compose build
 
-      - name: Levantar los contenedores
-        run: docker compose up -d
+      - name: Test (misma prueba de integración que Jenkins)
+        run: BUILD_NUMBER=gha-${{ github.run_number }} bash scripts/test-integracion.sh
 
-      - name: Esperar a que la app responda
+      - name: Iniciar sesión en GitHub Container Registry
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Publicar imágenes en ghcr.io
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         run: |
-          for i in $(seq 1 30); do
-            if curl -fs http://localhost:3000/health; then echo; exit 0; fi
-            sleep 2
+          OWNER=$(echo "${{ github.repository_owner }}" | tr '[:upper:]' '[:lower:]')
+          SHORT=$(git rev-parse --short HEAD)
+          for svc in app db; do
+            IMG=ghcr.io/$OWNER/menu-restaurante-$svc
+            docker tag menu-ci-$svc:latest $IMG:$SHORT
+            docker tag menu-ci-$svc:latest $IMG:latest
+            docker push $IMG:$SHORT
+            docker push $IMG:latest
+            echo "Publicada: $IMG:$SHORT"
           done
-          docker compose logs
-          exit 1
-
-      - name: Probar ida y vuelta (guardar y leer un plato)
-        run: |
-          curl -fs -X POST http://localhost:3000/api/platos \
-            -H "Content-Type: application/json" \
-            -d '{"nombre":"Plato CI","descripcion":"Creado por GitHub Actions","precio":1000}'
-          echo
-          curl -fs http://localhost:3000/api/platos | grep "Plato CI"
 
       - name: Apagar y limpiar
         if: always()
-        run: docker compose down -v
+        run: docker compose down -v --remove-orphans
