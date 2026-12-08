@@ -117,3 +117,7 @@ docker exec jenkins cat /var/jenkins_home/secrets/initialAdminPassword   # clave
 - La prueba `scripts/test-integracion.sh` levanta el compose y verifica que la app llegue a la base de datos por el nombre del servicio `db`; si algo falla, el build falla
 
 Prueba de disparo automatico de Jenkins
+
+## Integrantes y responsabilidades
+- Juan David Castellanos Ropero: contenedores Docker, Jenkins y servicios de CI.
+- José Fabian Velandia Figueroa: documentación, revisión del pipeline y pruebas.
